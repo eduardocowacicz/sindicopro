@@ -19,6 +19,9 @@ const senha = ref('')
 const mostrarSenha = ref(false)
 const enviando = ref(false)
 const mensagem = ref('')
+const ambienteDev = import.meta.env.DEV
+const ambienteStaging = import.meta.env.VITE_APP_ENV === 'staging'
+const exibirAcessoTeste = ambienteDev || ambienteStaging
 
 onMounted(() => {
   void prepararCsrf().catch(() => undefined)
@@ -129,10 +132,13 @@ async function enviar(): Promise<void> {
         </Button>
 
         <div
+          v-if="exibirAcessoTeste"
           class="rounded-lg border border-dashed border-primary/30 bg-primary/5 p-3 text-xs text-muted-foreground"
         >
           <p class="font-medium text-foreground mb-1">Acesso de Demonstração / Teste:</p>
-          <p class="mb-2">A senha padrão local é <strong class="text-foreground">123</strong>.</p>
+          <p class="mb-2">
+            A senha padrão de teste é <strong class="text-foreground">123</strong>.
+          </p>
           <div class="flex flex-col gap-1.5 sm:flex-row">
             <Button
               type="button"
@@ -144,6 +150,7 @@ async function enviar(): Promise<void> {
               Síndico (sindico@pro.com)
             </Button>
             <Button
+              v-if="ambienteDev"
               type="button"
               variant="outline"
               size="sm"
