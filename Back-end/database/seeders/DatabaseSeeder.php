@@ -10,6 +10,8 @@ final class DatabaseSeeder extends Seeder
     {
         if (app()->environment(['local', 'testing'])) {
             $this->call(DesenvolvimentoSeeder::class);
+        } elseif (app()->environment('staging')) {
+            $this->call(StagingSeeder::class);
         }
     }
 }

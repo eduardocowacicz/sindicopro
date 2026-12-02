@@ -26,6 +26,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { mensagemDeErro } from '@/lib/http-error'
 import * as moradorApi from '@/modules/area-unidade/api/morador.api'
 import type { Ambiente } from '@/modules/reservas/types/reserva.types'
 
@@ -61,18 +62,41 @@ const faixasDoAmbienteSelecionado = computed(() => {
   return amb?.faixas_horario ?? []
 })
 
+const podeAgendar = computed(() => !carregandoAmbientes.value && ambientes.value.length > 0)
+
+function dataLocalIso(data: Date): string {
+  const ano = data.getFullYear()
+  const mes = String(data.getMonth() + 1).padStart(2, '0')
+  const dia = String(data.getDate()).padStart(2, '0')
+  return `${ano}-${mes}-${dia}`
+}
+
+// Primeiro dia que respeita a antecedência mínima do ambiente (nunca antes de amanhã).
+function dataMinimaDoAmbiente(amb?: Ambiente | null): string {
+  const horas = Math.max(amb?.horas_antecedencia_minima_morador ?? 0, 24)
+  const data = new Date(Date.now() + horas * 60 * 60 * 1000)
+  return dataLocalIso(data)
+}
+
+const dataMinima = computed(() => dataMinimaDoAmbiente(ambienteSelecionadoParaReserva.value))
+
+function selecionarAmbiente(ambienteId: string): void {
+  const amb = ambientes.value.find((a) => a.id_publico === ambienteId) ?? null
+  ambienteSelecionadoParaReserva.value = amb
+  formulario.ambiente_id = ambienteId
+  formulario.faixa_horario_id = amb?.faixas_horario?.[0]?.id_publico ?? ''
+  const minima = dataMinimaDoAmbiente(amb)
+  if (!formulario.data_reserva || formulario.data_reserva < minima) {
+    formulario.data_reserva = minima
+  }
+}
+
 function abrirModalAgendamento(amb?: Ambiente): void {
   const ambienteAlvo = amb ?? ambientes.value[0]
   if (!ambienteAlvo) return
 
-  ambienteSelecionadoParaReserva.value = ambienteAlvo
-  formulario.ambiente_id = ambienteAlvo.id_publico
-  formulario.faixa_horario_id = ambienteAlvo.faixas_horario?.[0]?.id_publico ?? ''
-
-  // Define data mínima considerando antecedência mínima
-  const amanha = new Date()
-  amanha.setDate(amanha.getDate() + 2)
-  formulario.data_reserva = amanha.toISOString().split('T')[0] ?? ''
+  formulario.data_reserva = ''
+  selecionarAmbiente(ambienteAlvo.id_publico)
   formulario.observacoes = ''
   erroModal.value = ''
   modalReservaAberto.value = true
@@ -92,9 +116,7 @@ const mutacaoSolicitar = useMutation({
     modalReservaAberto.value = false
   },
   onError: (err: unknown) => {
-    erroModal.value =
-      (err as { response?: { data?: { mensagem?: string } } })?.response?.data?.mensagem ||
-      'Erro ao solicitar agendamento da área comum.'
+    erroModal.value = mensagemDeErro(err, 'Erro ao solicitar agendamento da área comum.')
   },
 })
 
@@ -122,7 +144,7 @@ function formatarData(dataStr?: string): string {
       modulo="Meu Espaço"
     >
       <template #acoes>
-        <Button class="gap-2" @click="abrirModalAgendamento()">
+        <Button class="gap-2" :disabled="!podeAgendar" @click="abrirModalAgendamento()">
           <Plus class="h-4 w-4" />
           Solicitar Agendamento
         </Button>
@@ -285,9 +307,10 @@ function formatarData(dataStr?: string): string {
             <Label for="ag-amb">Ambiente *</Label>
             <select
               id="ag-amb"
-              v-model="formulario.ambiente_id"
+              :value="formulario.ambiente_id"
               required
               class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
+              @change="selecionarAmbiente(($event.target as HTMLSelectElement).value)"
             >
               <option v-for="amb in ambientes" :key="amb.id_publico" :value="amb.id_publico">
                 {{ amb.nome }}
@@ -316,7 +339,13 @@ function formatarData(dataStr?: string): string {
 
           <div class="space-y-2">
             <Label for="ag-data">Data Desejada *</Label>
-            <Input id="ag-data" v-model="formulario.data_reserva" type="date" required />
+            <Input
+              id="ag-data"
+              v-model="formulario.data_reserva"
+              type="date"
+              :min="dataMinima"
+              required
+            />
           </div>
 
           <div class="space-y-2">
